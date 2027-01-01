@@ -35,7 +35,14 @@
           </ButtonGroup>
         </div>
         <!-- eslint-disable-next-line tailwindcss/no-custom-classname -->
-        <video ref="video" class="aspect-video w-full rounded-lg bg-muted shadow" poster="data:image/gif,AAAA" />
+        <video
+          ref="video"
+          class="aspect-video w-full rounded-lg bg-muted object-cover shadow"
+          autoplay
+          muted
+          playsinline
+          poster="data:image/gif,AAAA"
+        />
         <div class="mt-4 flex flex-col gap-3">
           <Select v-model="selectedSource">
             <SelectTrigger class="w-full" :aria-label="t('scanner.select_video_source')">
@@ -58,8 +65,8 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, watch } from "vue";
-  import { BarcodeFormat, BrowserMultiFormatReader, NotFoundException } from "@zxing/library";
+  import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+  import { BarcodeDetector } from "barcode-detector";
   import { useI18n } from "vue-i18n";
   import { DialogID } from "@/components/ui/dialog-provider/utils";
   import { Dialog, DialogHeader, DialogScrollContent, DialogTitle } from "@/components/ui/dialog";
@@ -86,12 +93,18 @@
   const selectedSource = ref<string | null>(null);
   const loading = ref(false);
   const video = ref<HTMLVideoElement>();
-  const codeReader = new BrowserMultiFormatReader();
   const errorMessage = ref<string | null>(null);
   const detectedBarcode = ref<string>("");
   const detectedBarcodeType = ref<string>("");
 
   const LAST_USED_DEVICE_ID_KEY = "homebox:lastUsedDeviceId";
+  const PRODUCT_BARCODE_FORMATS = new Set(["ean_13", "upc_a", "upc_e", "ean_8"]);
+  const TWO_D_FORMATS = new Set(["qr_code", "data_matrix", "aztec", "pdf417"]);
+
+  let detector: BarcodeDetector | null = null;
+  let activeStream: MediaStream | null = null;
+  let scanTimer: ReturnType<typeof setTimeout> | null = null;
+  let scanSession = 0;
 
   const handleError = (error: unknown) => {
     console.error("Scanner error:", error);
@@ -107,6 +120,28 @@
     navigateTo("/scanner-ar");
   };
 
+  const stopStream = () => {
+    scanSession++;
+    if (scanTimer) {
+      clearTimeout(scanTimer);
+      scanTimer = null;
+    }
+    if (activeStream) {
+      activeStream.getTracks().forEach(track => track.stop());
+      activeStream = null;
+    }
+    if (video.value) {
+      video.value.srcObject = null;
+    }
+  };
+
+  const stopScanner = () => {
+    stopStream();
+    sources.value = [];
+    selectedSource.value = null;
+    loading.value = false;
+  };
+
   const startScanner = async () => {
     errorMessage.value = null;
     if (!(navigator && navigator.mediaDevices && "enumerateDevices" in navigator.mediaDevices)) {
@@ -115,10 +150,18 @@
     }
 
     try {
-      // Request camera permission first
+      if (!detector) {
+        detector = new BarcodeDetector({
+          formats: ["qr_code", "data_matrix", "aztec", "pdf417", "ean_13", "upc_a", "upc_e", "ean_8", "code_128", "code_39"],
+        });
+      }
+
+      // Request camera permission first so device labels are populated
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-        stream.getTracks().forEach(track => track.stop());
+        const permStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+        });
+        permStream.getTracks().forEach(track => track.stop());
       } catch (err: unknown) {
         if (err instanceof Error && err.name === "NotAllowedError") {
           errorMessage.value = t("scanner.permission_denied");
@@ -127,7 +170,8 @@
         throw err;
       }
 
-      const devices = await codeReader.listVideoInputDevices();
+      const allDevices = await navigator.mediaDevices.enumerateDevices();
+      const devices = allDevices.filter(d => d.kind === "videoinput");
       sources.value = devices;
 
       if (devices.length > 0) {
@@ -143,7 +187,7 @@
           if (device.deviceId === lastUsedDeviceId) {
             selectedSource.value = device.deviceId;
             break;
-          } else if (device.label.toLowerCase().includes("back")) {
+          } else if (device.label.toLowerCase().includes("back") || device.label.toLowerCase().includes("rear")) {
             selectedSource.value = device.deviceId;
           }
         }
@@ -155,12 +199,56 @@
     }
   };
 
-  const stopScanner = () => {
-    codeReader.reset();
-    sources.value = [];
-    selectedSource.value = null;
-    loading.value = false;
-  };
+  function handleDetected(rawText: string, format: string): boolean {
+    if (loading.value) return false;
+    loading.value = true;
+    try {
+      const is2D = TWO_D_FORMATS.has(format);
+      // URL-agnostic asset ID detection (bare "000-042", QR digits, or /a/<id> on any host)
+      const scannedAssetId = parseAssetIdScan(rawText, is2D);
+
+      if (scanMode.value === "select-asset") {
+        if (!scannedAssetId) {
+          loading.value = false;
+          return false;
+        }
+        stopStream();
+        closeDialog(DialogID.Scanner, { assetId: scannedAssetId });
+        return true;
+      }
+
+      if (scannedAssetId) {
+        stopStream();
+        closeDialog(DialogID.Scanner);
+        navigateTo(`/assets/${scannedAssetId}`);
+        return true;
+      }
+
+      const url = parseScanResult(rawText);
+      if (url && url.pathname.startsWith("/")) {
+        const sanitizedPath = url.pathname.replace(/[^a-zA-Z0-9-_/]/g, "");
+        stopStream();
+        closeDialog(DialogID.Scanner);
+        navigateTo(sanitizedPath);
+        return true;
+      }
+
+      if (PRODUCT_BARCODE_FORMATS.has(format)) {
+        detectedBarcode.value = rawText;
+        detectedBarcodeType.value = format.toUpperCase().replaceAll("_", "-");
+        loading.value = false;
+        return false;
+      }
+
+      errorMessage.value = t("scanner.invalid_url");
+      loading.value = false;
+      return false;
+    } catch (err) {
+      handleError(err);
+      loading.value = false;
+      return false;
+    }
+  }
 
   watch(open, async isOpen => {
     if (isOpen) {
@@ -173,7 +261,8 @@
 
   watch(selectedSource, async newSource => {
     if (!open.value || !newSource) return;
-    codeReader.reset();
+    stopStream();
+    const session = scanSession;
 
     try {
       localStorage.setItem(LAST_USED_DEVICE_ID_KEY, newSource);
@@ -182,73 +271,44 @@
     }
 
     try {
-      await codeReader.decodeFromVideoDevice(newSource, video.value!, (result, err) => {
-        if (result && !loading.value) {
-          loading.value = true;
-          try {
-            const rawText = result.getText();
-            const bcfmt = result.getBarcodeFormat();
-            const is2D =
-              bcfmt === BarcodeFormat.QR_CODE ||
-              bcfmt === BarcodeFormat.DATA_MATRIX ||
-              bcfmt === BarcodeFormat.AZTEC ||
-              bcfmt === BarcodeFormat.PDF_417;
-
-            // URL-agnostic asset ID detection (bare "000-042", QR digits, or /a/<id> on any host)
-            const scannedAssetId = parseAssetIdScan(rawText, is2D);
-
-            if (scanMode.value === "select-asset") {
-              if (!scannedAssetId) {
-                throw new Error(t("scanner.invalid_url"));
-              }
-              closeDialog(DialogID.Scanner, { assetId: scannedAssetId });
-              return;
-            }
-
-            if (scannedAssetId) {
-              closeDialog(DialogID.Scanner);
-              navigateTo(`/assets/${scannedAssetId}`);
-              return;
-            }
-
-            const url = parseScanResult(rawText);
-            if (!url || !url.pathname.startsWith("/")) {
-              throw new Error(t("scanner.invalid_url"));
-            }
-            const sanitizedPath = url.pathname.replace(/[^a-zA-Z0-9-_/]/g, "");
-            closeDialog(DialogID.Scanner);
-            navigateTo(sanitizedPath);
-          } catch (err) {
-            if (scanMode.value === "select-asset") {
-              handleError(err);
-              loading.value = false;
-              return;
-            }
-            // Check if it's a barcode for a new element
-            const bcfmt = result.getBarcodeFormat();
-
-            switch (bcfmt) {
-              case BarcodeFormat.EAN_13:
-              case BarcodeFormat.UPC_A:
-              case BarcodeFormat.UPC_E:
-              case BarcodeFormat.UPC_EAN_EXTENSION:
-                console.info("Barcode detected");
-                detectedBarcode.value = result.getText();
-                detectedBarcodeType.value = BarcodeFormat[bcfmt].replaceAll("_", "-");
-                break;
-
-              default:
-                handleError(err);
-            }
-
-            loading.value = false;
-          }
-        }
-        if (err && !(err instanceof NotFoundException)) {
-          console.error(err);
-          handleError(err);
-        }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          deviceId: { exact: newSource },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+        audio: false,
       });
+
+      if (session !== scanSession || !open.value || !video.value) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+
+      activeStream = stream;
+      video.value.srcObject = stream;
+      await video.value.play();
+
+      const scanLoop = async () => {
+        if (session !== scanSession || !open.value || !video.value || !detector) return;
+        try {
+          if (video.value.readyState >= 2 && video.value.videoWidth > 0 && !loading.value) {
+            const barcodes = await detector.detect(video.value);
+            for (const barcode of barcodes) {
+              if (barcode.rawValue && handleDetected(barcode.rawValue, barcode.format)) {
+                return;
+              }
+            }
+          }
+        } catch (err) {
+          console.debug("Frame detect error:", err);
+        }
+        if (session === scanSession && open.value) {
+          scanTimer = setTimeout(scanLoop, 100);
+        }
+      };
+
+      scanLoop();
     } catch (err) {
       handleError(err);
     }

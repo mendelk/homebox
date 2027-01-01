@@ -22,6 +22,7 @@
       :pose="detection.pose"
       :corner-points="detection.cornerPoints"
       :entity="detection.data"
+      :entity-id="detection.id"
       :entity-type="detection.entityType"
       :loading="detection.loading"
       :error="detection.error"

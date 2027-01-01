@@ -11,6 +11,12 @@
       <Skeleton class="h-3 w-20" />
     </div>
 
+    <!-- Unassigned asset ID state (clickable to claim/assign) -->
+    <div v-else-if="(error || !entity) && entityType === 'asset' && entityId" class="flex flex-col gap-0.5">
+      <span class="text-sm font-semibold text-primary">Unassigned #{{ entityId }}</span>
+      <span class="text-xs text-muted-foreground">Tap to create or attach item</span>
+    </div>
+
     <!-- Error state -->
     <div v-else-if="error || !entity" class="text-xs text-destructive">
       {{ t("scanner_ar.not_found") }}
@@ -114,6 +120,7 @@
     pose: Pose3D;
     cornerPoints: Point2D[];
     entity: EntityData | null;
+    entityId?: string;
     entityType: "item" | "location" | "asset";
     loading: boolean;
     error: boolean;
@@ -256,6 +263,8 @@
       navigateTo(`/location/${props.entity.location.id}`);
     } else if (props.entity?.childItems && props.entity.childItems.length > 0) {
       navigateTo(`/assets/${props.entity.childItems[0]!.assetId}`);
+    } else if (props.entityType === "asset" && props.entityId) {
+      navigateTo(`/assets/${props.entityId}`);
     }
   }
 </script>
