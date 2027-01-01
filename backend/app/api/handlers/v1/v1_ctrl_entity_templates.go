@@ -113,9 +113,10 @@ type EntityTemplateCreateItemRequest struct {
 	LocationID   uuid.UUID              `json:"locationId"       extensions:"x-nullable,x-omitempty"`
 	// EntityTypeID is the entity type selected by the user. When set it takes
 	// precedence; when empty the repository falls back to the group's default.
-	EntityTypeID uuid.UUID   `json:"entityTypeId"`
-	TagIDs       []uuid.UUID `json:"tagIds"`
-	Quantity     *float64    `json:"quantity"`
+	EntityTypeID uuid.UUID    `json:"entityTypeId"`
+	TagIDs       []uuid.UUID  `json:"tagIds"`
+	Quantity     *float64     `json:"quantity"`
+	AssetID      repo.AssetID `json:"assetId,omitempty" swaggertype:"string"`
 }
 
 // mergeTemplateAndImportedFields replaces matching template defaults and keeps
@@ -186,6 +187,7 @@ func (ctrl *V1Controller) HandleEntityTemplatesCreateItem() errchain.HandlerFunc
 			Name:             body.Name,
 			Description:      body.Description,
 			Quantity:         quantity,
+			AssetID:          body.AssetID,
 			ParentID:         body.ParentID,
 			LocationID:       body.LocationID,
 			EntityTypeID:     body.EntityTypeID,

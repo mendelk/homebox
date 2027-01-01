@@ -186,6 +186,27 @@
         step="any"
         :min="0"
       />
+      <div v-if="!selectedEntityType?.isLocation" class="flex items-end gap-2">
+        <div class="flex-1">
+          <FormTextField
+            v-model="form.assetId"
+            :label="$t('items.asset_id')"
+            placeholder="000-001 (optional)"
+            type="text"
+          />
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          :disabled="loading"
+          aria-label="Scan Asset QR Code"
+          title="Scan Asset QR Code"
+          @click="scanAssetId()"
+        >
+          <MdiQrcodeScan class="size-5" aria-hidden="true" />
+        </Button>
+      </div>
       <FormTextArea
         v-model="form.description"
         :label="
@@ -254,6 +275,7 @@
   import { useLocationStore } from "~~/stores/locations";
   import MdiBarcode from "~icons/mdi/barcode";
   import MdiBarcodeScan from "~icons/mdi/barcode-scan";
+  import MdiQrcodeScan from "~icons/mdi/qrcode-scan";
   import MdiPackageVariant from "~icons/mdi/package-variant";
   import MdiPackageVariantClosed from "~icons/mdi/package-variant-closed";
   import MdiFileDocumentOutline from "~icons/mdi/file-document-outline";
@@ -429,6 +451,7 @@
     parentId: null,
     name: "",
     quantity: 1,
+    assetId: "",
     description: "",
     color: "",
     // Populated by the barcode product-import flow; passed through on create (#1578).
@@ -635,6 +658,14 @@
 
   onMounted(() => {
     const cleanup = registerOpenDialogCallback(DialogID.CreateEntity, async params => {
+      // Returning from scanning an Asset ID QR code: preserve the in-progress form.
+      if (params.baseType === "item" && params.preserveForm) {
+        if (params.assetId) {
+          form.assetId = params.assetId;
+        }
+        return;
+      }
+
       const dialog = ++dialogGeneration;
       resetTemplateSelection();
       const openingTemplateRequest = templateRequestGeneration;
@@ -644,6 +675,7 @@
       parent.value = {};
       resolvedParent.value = null;
       form.parentId = null;
+      form.assetId = params.baseType === "item" ? (params.assetId ?? "") : "";
       // These values belong to the previous dialog invocation and must never
       // leak into a regular create or a later barcode import.
       form.fields = [];
@@ -807,6 +839,7 @@
         locationId: locationOverride,
         tagIds: form.tags,
         quantity: form.quantity,
+        assetId: form.assetId.trim() || undefined,
         entityTypeId: selectedEntityType.value?.id || "",
       };
 
@@ -819,6 +852,7 @@
         locationId: locationOverride,
         name: form.name,
         quantity: form.quantity,
+        assetId: form.assetId.trim() || undefined,
         description: form.description,
         manufacturer: form.manufacturer,
         modelNumber: form.modelNumber,
@@ -878,6 +912,7 @@
 
     importedProduct = false;
     form.name = "";
+    form.assetId = "";
     form.description = "";
     form.color = "";
     form.manufacturer = "";
@@ -905,6 +940,21 @@
 
   function openQrScannerPage() {
     openDialog(DialogID.Scanner);
+  }
+
+  function scanAssetId() {
+    openDialog(DialogID.Scanner, {
+      params: { mode: "select-asset" },
+      onClose: result => {
+        openDialog(DialogID.CreateEntity, {
+          params: {
+            baseType: "item",
+            assetId: result?.assetId ?? form.assetId,
+            preserveForm: true,
+          },
+        });
+      },
+    });
   }
 
   function openBarcodeDialog() {

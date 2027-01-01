@@ -99,7 +99,7 @@ type (
 		Name         string    `json:"name"         validate:"required,min=1,max=255"`
 		Quantity     float64   `json:"quantity"`
 		Description  string    `json:"description"  validate:"max=1000"`
-		AssetID      AssetID   `json:"-"`
+		AssetID      AssetID   `json:"assetId,omitempty" swaggertype:"string"`
 		EntityTypeID uuid.UUID `json:"entityTypeId" extensions:"x-nullable,x-omitempty"`
 		// Only needed when ParentID is another item and this lives elsewhere (#1688).
 		LocationID uuid.UUID `json:"locationId" extensions:"x-nullable,x-omitempty"`
@@ -1467,6 +1467,7 @@ type EntityCreateFromTemplate struct {
 	TagIDs           []uuid.UUID
 	Fields           []EntityFieldData
 	Quantity         float64
+	AssetID          AssetID
 	ParentID         uuid.UUID
 	LocationID       uuid.UUID
 	EntityTypeID     uuid.UUID
@@ -1540,13 +1541,16 @@ func (r *EntityRepository) CreateFromTemplate(ctx context.Context, gid uuid.UUID
 		}
 	}()
 
-	// Get next asset ID within transaction
-	nextAssetID, err := r.GetHighestAssetIDTx(ctx, tx, gid)
-	if err != nil {
-		recordSpanError(span, err)
-		return EntityOut{}, err
+	// Use explicitly supplied asset ID if provided; otherwise get next asset ID within transaction
+	nextAssetID := data.AssetID
+	if nextAssetID.Nil() {
+		highest, err := r.GetHighestAssetIDTx(ctx, tx, gid)
+		if err != nil {
+			recordSpanError(span, err)
+			return EntityOut{}, err
+		}
+		nextAssetID = highest + 1
 	}
-	nextAssetID++
 	span.SetAttributes(attribute.Int64("entity.asset_id", int64(nextAssetID)))
 
 	// Create entity with all template data

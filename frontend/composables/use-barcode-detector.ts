@@ -73,6 +73,12 @@ function lerpCorners(prev: Point2D[], next: Point2D[], t: number): Point2D[] {
 
 function parseHomeboxUrl(rawValue: string): { entityType: "item" | "location" | "asset"; id: string } | null {
   try {
+    // Support URL-agnostic asset ID QR codes (e.g. "000-042") and /a/<id> URLs from any host.
+    const scannedAssetId = parseAssetIdScan(rawValue);
+    if (scannedAssetId) {
+      return { entityType: "asset", id: scannedAssetId };
+    }
+
     let pathname: string;
     if (rawValue.startsWith("/")) {
       pathname = rawValue;

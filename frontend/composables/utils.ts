@@ -192,6 +192,65 @@ export function parseScanResult(rawValue: string): URL | null {
   }
 }
 
+/**
+ * Formats a numeric or hyphenated asset ID into Homebox's canonical display
+ * form (e.g. "42" or "000-042" -> "000-042").
+ */
+export function formatAssetId(raw: string): string {
+  const digits = raw.replace(/-/g, "").trim();
+  if (!/^\d+$/.test(digits)) return raw.trim();
+  const num = Number.parseInt(digits, 10);
+  if (!Number.isFinite(num) || num <= 0) return "";
+  const padded = String(num).padStart(6, "0");
+  return `${padded.slice(0, 3)}-${padded.slice(3)}`;
+}
+
+// Matches hyphenated asset IDs like "000-042" or "123-456" (never collides with
+// hyphen-less EAN/UPC product barcodes).
+const HYPHENATED_ASSET_ID_RE = /^\d{1,3}(?:-\d{3})+$/;
+const PLAIN_ASSET_ID_RE = /^\d{1,9}$/;
+const ASSET_PATH_RE = /^\/a\/(\d+(?:-\d+)*)\/?$/i;
+
+/**
+ * Extracts a canonical Asset ID from a scanned QR/barcode payload in a
+ * URL-agnostic way. Accepts:
+ *   - Bare hyphenated asset IDs (e.g. "000-042")
+ *   - Relative asset paths (e.g. "/a/000-042")
+ *   - Full or protocol-less URLs to "/a/<id>" on any host/port
+ *   - Plain digits (e.g. "42") when `allowPlainDigits` is true (e.g. QR codes)
+ */
+export function parseAssetIdScan(rawValue: string, allowPlainDigits = false): string | null {
+  const trimmed = rawValue.trim();
+  if (!trimmed) return null;
+
+  if (HYPHENATED_ASSET_ID_RE.test(trimmed)) {
+    const formatted = formatAssetId(trimmed);
+    return formatted || null;
+  }
+
+  if (allowPlainDigits && PLAIN_ASSET_ID_RE.test(trimmed)) {
+    const formatted = formatAssetId(trimmed);
+    return formatted || null;
+  }
+
+  const relMatch = trimmed.match(ASSET_PATH_RE);
+  if (relMatch) {
+    const formatted = formatAssetId(relMatch[1]!);
+    return formatted || null;
+  }
+
+  const url = parseScanResult(trimmed);
+  if (url) {
+    const pathMatch = url.pathname.match(ASSET_PATH_RE);
+    if (pathMatch) {
+      const formatted = formatAssetId(pathMatch[1]!);
+      return formatted || null;
+    }
+  }
+
+  return null;
+}
+
 export type MaybeUrlResult = {
   isUrl: boolean;
   url: string;

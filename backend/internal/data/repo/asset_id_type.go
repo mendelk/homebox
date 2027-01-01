@@ -43,7 +43,7 @@ func (aid AssetID) MarshalJSON() ([]byte, error) {
 }
 
 func (aid *AssetID) UnmarshalJSON(d []byte) error {
-	if len(d) == 0 || bytes.Equal(d, []byte(`""`)) {
+	if len(d) == 0 || bytes.Equal(d, []byte(`""`)) || bytes.Equal(d, []byte(`null`)) {
 		*aid = -1
 		return nil
 	}

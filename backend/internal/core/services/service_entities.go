@@ -52,7 +52,7 @@ func (svc *EntityService) Create(ctx Context, entity repo.EntityCreate) (repo.En
 	defer span.End()
 	ctx.Context = spanCtx
 
-	if svc.autoIncrementAssetID {
+	if svc.autoIncrementAssetID && entity.AssetID.Nil() {
 		highest, err := svc.repo.Entities.GetHighestAssetID(ctx, ctx.GID)
 		if err != nil {
 			recordServiceSpanError(span, err)

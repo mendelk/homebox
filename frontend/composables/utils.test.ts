@@ -1,5 +1,5 @@
 import { describe, expect, test, afterEach, vi } from "vitest";
-import { maybeUrl, parseScanResult } from "./utils";
+import { formatAssetId, maybeUrl, parseAssetIdScan, parseScanResult } from "./utils";
 
 describe("maybeURL works as expected", () => {
   test("basic valid URL case", () => {
@@ -136,5 +136,46 @@ describe("parseScanResult", () => {
 
   test("rejects data: URLs", () => {
     expect(parseScanResult("data:text/plain;base64,SGVsbG8=")).toBeNull();
+  });
+});
+
+describe("formatAssetId", () => {
+  test("pads and hyphenates numeric IDs", () => {
+    expect(formatAssetId("1")).toBe("000-001");
+    expect(formatAssetId("42")).toBe("000-042");
+    expect(formatAssetId("000-042")).toBe("000-042");
+    expect(formatAssetId("123456")).toBe("123-456");
+  });
+
+  test("returns empty string for zero or non-positive values", () => {
+    expect(formatAssetId("0")).toBe("");
+    expect(formatAssetId("000-000")).toBe("");
+  });
+});
+
+describe("parseAssetIdScan", () => {
+  test("parses bare hyphenated asset IDs (URL-agnostic)", () => {
+    expect(parseAssetIdScan("000-042")).toBe("000-042");
+    expect(parseAssetIdScan(" 000-001 ")).toBe("000-001");
+    expect(parseAssetIdScan("123-456")).toBe("123-456");
+  });
+
+  test("does not misclassify plain EAN/UPC digits unless allowPlainDigits is true", () => {
+    expect(parseAssetIdScan("1234567890123")).toBeNull();
+    expect(parseAssetIdScan("42")).toBeNull();
+    expect(parseAssetIdScan("42", true)).toBe("000-042");
+    expect(parseAssetIdScan("1234567890123", true)).toBeNull();
+  });
+
+  test("parses relative and full /a/<id> URLs from any host", () => {
+    expect(parseAssetIdScan("/a/000-042")).toBe("000-042");
+    expect(parseAssetIdScan("http://192.168.1.95:7745/a/42")).toBe("000-042");
+    expect(parseAssetIdScan("https://old-host.example/a/000-123")).toBe("000-123");
+    expect(parseAssetIdScan("homebox.local/a/7")).toBe("000-007");
+  });
+
+  test("ignores non-asset URLs and arbitrary text", () => {
+    expect(parseAssetIdScan("https://example.com/item/abc")).toBeNull();
+    expect(parseAssetIdScan("hello world")).toBeNull();
   });
 });

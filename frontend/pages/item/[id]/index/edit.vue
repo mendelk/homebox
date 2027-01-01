@@ -11,6 +11,7 @@
   import MdiContentSaveOutline from "~icons/mdi/content-save-outline";
   import MdiImageOutline from "~icons/mdi/image-outline";
   import MdiOpenInNew from "~icons/mdi/open-in-new";
+  import MdiQrcodeScan from "~icons/mdi/qrcode-scan";
   import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
   import { Button } from "@/components/ui/button";
   import { useDialog } from "@/components/ui/dialog-provider";
@@ -38,6 +39,17 @@
   const { t } = useI18n();
 
   const { openDialog, closeDialog } = useDialog();
+
+  function scanAssetIdForEdit() {
+    openDialog(DialogID.Scanner, {
+      params: { mode: "select-asset" },
+      onClose: result => {
+        if (result?.assetId) {
+          item.value.assetId = result.assetId;
+        }
+      },
+    });
+  }
 
   definePageMeta({
     middleware: ["auth"],
@@ -792,6 +804,28 @@
                   :max-length="field.maxLength"
                   :min-length="field.minLength"
                 />
+                <div v-else-if="field.ref === 'assetId'" class="flex items-end gap-2">
+                  <div class="flex-1">
+                    <FormTextField
+                      v-model="item[field.ref]"
+                      :label="$t(field.label)"
+                      inline
+                      type="text"
+                      :max-length="field.maxLength"
+                      :min-length="field.minLength"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Scan Asset QR Code"
+                    title="Scan Asset QR Code"
+                    @click="scanAssetIdForEdit()"
+                  >
+                    <MdiQrcodeScan class="size-5" aria-hidden="true" />
+                  </Button>
+                </div>
                 <FormTextField
                   v-else-if="field.type === 'text'"
                   v-model="item[field.ref]"
@@ -998,6 +1032,28 @@
                   :max-length="field.maxLength"
                   :min-length="field.minLength"
                 />
+                <div v-else-if="field.ref === 'assetId'" class="flex items-end gap-2">
+                  <div class="flex-1">
+                    <FormTextField
+                      v-model="item[field.ref]"
+                      :label="$t(field.label)"
+                      inline
+                      type="text"
+                      :max-length="field.maxLength"
+                      :min-length="field.minLength"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Scan Asset QR Code"
+                    title="Scan Asset QR Code"
+                    @click="scanAssetIdForEdit()"
+                  >
+                    <MdiQrcodeScan class="size-5" aria-hidden="true" />
+                  </Button>
+                </div>
                 <FormTextField
                   v-else-if="field.type === 'text'"
                   v-model="item[field.ref]"
@@ -1050,6 +1106,28 @@
                   :max-length="field.maxLength"
                   :min-length="field.minLength"
                 />
+                <div v-else-if="field.ref === 'assetId'" class="flex items-end gap-2">
+                  <div class="flex-1">
+                    <FormTextField
+                      v-model="item[field.ref]"
+                      :label="$t(field.label)"
+                      inline
+                      type="text"
+                      :max-length="field.maxLength"
+                      :min-length="field.minLength"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Scan Asset QR Code"
+                    title="Scan Asset QR Code"
+                    @click="scanAssetIdForEdit()"
+                  >
+                    <MdiQrcodeScan class="size-5" aria-hidden="true" />
+                  </Button>
+                </div>
                 <FormTextField
                   v-else-if="field.type === 'text'"
                   v-model="item[field.ref]"
@@ -1099,6 +1177,28 @@
                   :max-length="field.maxLength"
                   :min-length="field.minLength"
                 />
+                <div v-else-if="field.ref === 'assetId'" class="flex items-end gap-2">
+                  <div class="flex-1">
+                    <FormTextField
+                      v-model="item[field.ref]"
+                      :label="$t(field.label)"
+                      inline
+                      type="text"
+                      :max-length="field.maxLength"
+                      :min-length="field.minLength"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label="Scan Asset QR Code"
+                    title="Scan Asset QR Code"
+                    @click="scanAssetIdForEdit()"
+                  >
+                    <MdiQrcodeScan class="size-5" aria-hidden="true" />
+                  </Button>
+                </div>
                 <FormTextField
                   v-else-if="field.type === 'text'"
                   v-model="item[field.ref]"

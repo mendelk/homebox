@@ -961,6 +961,7 @@ export interface DuplicateOptions {
 }
 
 export interface EntityCreate {
+  assetId?: string;
   /** @maxLength 1000 */
   description: string;
   entityTypeId?: string | null;
@@ -1755,6 +1756,7 @@ export interface CreateRequest {
 }
 
 export interface EntityTemplateCreateItemRequest {
+  assetId?: string;
   /** @maxLength 1000 */
   description: string;
   /**

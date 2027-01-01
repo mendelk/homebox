@@ -71,8 +71,16 @@
   import { useDialog } from "@/components/ui/dialog-provider";
 
   const { t } = useI18n();
-  const { activeDialog, openDialog, closeDialog } = useDialog();
+  const { activeDialog, openDialog, closeDialog, registerOpenDialogCallback } = useDialog();
   const open = computed(() => activeDialog && activeDialog.value === DialogID.Scanner);
+  const scanMode = ref<"navigate" | "select-asset">("navigate");
+
+  onMounted(() => {
+    const cleanup = registerOpenDialogCallback(DialogID.Scanner, params => {
+      scanMode.value = params?.mode ?? "navigate";
+    });
+    onUnmounted(cleanup);
+  });
 
   const sources = ref<MediaDeviceInfo[]>([]);
   const selectedSource = ref<string | null>(null);
@@ -178,7 +186,32 @@
         if (result && !loading.value) {
           loading.value = true;
           try {
-            const url = parseScanResult(result.getText());
+            const rawText = result.getText();
+            const bcfmt = result.getBarcodeFormat();
+            const is2D =
+              bcfmt === BarcodeFormat.QR_CODE ||
+              bcfmt === BarcodeFormat.DATA_MATRIX ||
+              bcfmt === BarcodeFormat.AZTEC ||
+              bcfmt === BarcodeFormat.PDF_417;
+
+            // URL-agnostic asset ID detection (bare "000-042", QR digits, or /a/<id> on any host)
+            const scannedAssetId = parseAssetIdScan(rawText, is2D);
+
+            if (scanMode.value === "select-asset") {
+              if (!scannedAssetId) {
+                throw new Error(t("scanner.invalid_url"));
+              }
+              closeDialog(DialogID.Scanner, { assetId: scannedAssetId });
+              return;
+            }
+
+            if (scannedAssetId) {
+              closeDialog(DialogID.Scanner);
+              navigateTo(`/assets/${scannedAssetId}`);
+              return;
+            }
+
+            const url = parseScanResult(rawText);
             if (!url || !url.pathname.startsWith("/")) {
               throw new Error(t("scanner.invalid_url"));
             }
@@ -186,6 +219,11 @@
             closeDialog(DialogID.Scanner);
             navigateTo(sanitizedPath);
           } catch (err) {
+            if (scanMode.value === "select-asset") {
+              handleError(err);
+              loading.value = false;
+              return;
+            }
             // Check if it's a barcode for a new element
             const bcfmt = result.getBarcodeFormat();
 

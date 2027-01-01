@@ -130,7 +130,8 @@ func (ctrl *V1Controller) HandleGetAssetLabel() errchain.HandlerFunc {
 			description += fmt.Sprintf("\nLocation: %s", item.Items[0].Parent.Name)
 		}
 
-		hbURL := ctrl.appURL(r)
-		return generateOrPrint(ctrl, w, r, item.Items[0].AssetID.String(), description, fmt.Sprintf("%s/a/%s", hbURL, item.Items[0].AssetID.String()))
+		// Encode just the asset ID (URL-agnostic) so printed labels remain valid
+		// regardless of host/IP/port changes.
+		return generateOrPrint(ctrl, w, r, item.Items[0].AssetID.String(), description, item.Items[0].AssetID.String())
 	}
 }
